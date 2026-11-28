@@ -37,7 +37,8 @@ INCLUDE_ARCHIVED = {"active_test": False}   # lost leads are archived in Odoo
 SPAM_REASON = "Not genuine / spam"
 CUSTOMER_TYPES = {"Buyer", "Distributor", "Importer"}
 KNOWN_SOURCES = {"Web form", "WhatsApp", "Email", "Referral"}
-ALERT_CHANNEL_ID = int(os.environ.get("ODOO_ALERT_CHANNEL_ID", "0"))  # 0 = no alerts
+ALERT_CHANNEL_ID = int(os.environ.get("ODOO_ALERT_CHANNEL_ID") or 0)  # empty or 0 = no alerts
+RUN_LOCK_ID = 4242                     # any fixed number, shared by every copy of this script
 LOG_FILE = Path(__file__).resolve().parent.parent / "logs" / "etl.log"
 
 log = logging.getLogger("etl")
@@ -349,6 +350,11 @@ def log_failure(started_at, error):
     Returns the status of the run before this one, or None if the database can't be reached."""
     try:
         with connect() as conn:
+            # Only one run at a time: a scheduled run and a manual one must not overlap.
+            # The lock belongs to this connection and is released when it closes.
+            if not conn.execute("SELECT pg_try_advisory_lock(%s)", (RUN_LOCK_ID,)).fetchone()[0]:
+                log.warning("another sync is still running; skipping this run")
+                return
             previous = last_status(conn)
             conn.execute("INSERT INTO etl_runs (started_at, status, error) VALUES (%s, 'failed', %s)",
                          (started_at, str(error)[:2000]))
@@ -401,6 +407,11 @@ def main():
     started_at = datetime.now(timezone.utc)
     try:
         with connect() as conn:
+            # Only one run at a time: a scheduled run and a manual one must not overlap.
+            # The lock belongs to this connection and is released when it closes.
+            if not conn.execute("SELECT pg_try_advisory_lock(%s)", (RUN_LOCK_ID,)).fetchone()[0]:
+                log.warning("another sync is still running; skipping this run")
+                return
             previous = last_status(conn)
             since, since_message_id = (None, None) if args.full else last_watermarks(conn)
             result = extract_and_transform(since, since_message_id)

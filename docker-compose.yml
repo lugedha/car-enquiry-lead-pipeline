@@ -66,6 +66,24 @@ services:
       - ./analytics/init:/docker-entrypoint-initdb.d:ro
     restart: unless-stopped
 
+  etl:
+    build: ./etl
+    depends_on:
+      - odoo
+      - analytics-db
+    environment:            # only what the sync needs, not the whole .env
+      ODOO_URL: http://odoo:8069
+      ODOO_DB: ${ODOO_DB}
+      ODOO_API_KEY: ${ODOO_API_KEY}
+      ODOO_ALERT_CHANNEL_ID: ${ODOO_ALERT_CHANNEL_ID}
+      ANALYTICS_DB_HOST: analytics-db
+      ANALYTICS_DB_PORT: "5432"
+      ANALYTICS_DB_PASSWORD: ${ANALYTICS_DB_PASSWORD}
+      ETL_INTERVAL_MINUTES: "15"
+    volumes:
+      - ./logs:/app/logs     # the log file appears in the repo's logs/ folder
+    restart: unless-stopped
+
 volumes:
   odoo-db-data:
   odoo-web-data:
