@@ -25,5 +25,6 @@ All views count **genuine leads only** (spam is left out).
 | | `v_time_in_stage` | stage | Median days spent in each stage |
 | `05_powerbi_model.sql` | `v_pbi_leads` | lead | Everything Power BI needs about a lead, with Dubai-time dates |
 | | `v_pbi_stage_visits` | stage visit | Stage visits with Dubai times and days in stage |
+| `06_data_freshness.sql` | `v_data_freshness` | (one row) | Time of the last successful sync (Dubai), last run status, live genuine leads |
 
 Reply times are clock time, not business hours. The history is synthetic, so the patterns repeat the generator's assumptions (see `analytics/generate_history.py`).
