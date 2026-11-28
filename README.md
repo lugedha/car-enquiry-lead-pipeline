@@ -16,7 +16,8 @@ A working demo of how a car export/trading business can capture enquiries, sort 
    Plain code, not the model, turns those facts into the customer type (Buyer, Distributor or Importer) and the total budget.
 4. n8n creates the lead in **Odoo CRM** with tags, source and expected revenue. Spam is closed straight away as lost.
 5. If any step fails, an error workflow posts an alert to an Odoo Discuss channel. Read-only steps retry automatically.
-6. A separate **Postgres reporting database** holds lead history and stage changes for funnel reporting in **Power BI**.
+6. Every 15 minutes, a **Python sync** copies new and changed leads and their stage history from Odoo into a separate **Postgres reporting database**. It reads only what changed, can be re-run safely, logs every run and alerts once when it fails.
+7. **Power BI** reads the reporting database through a read-only login: funnel, conversion, reply speed and lost deals, with the time of the last sync on every page.
 
 ```mermaid
 flowchart LR
@@ -26,8 +27,9 @@ flowchart LR
     D -- no --> C[Classifier API<br>Ollama gemma3:4b]
     C --> L[Create lead in Odoo CRM]
     W -. on error .-> E[Alert in Odoo Discuss]
-    L --> A[(Analytics Postgres)]
-    A --> P[Power BI funnel]
+    L --> S[Python sync<br>every 15 min]
+    S --> A[(Analytics Postgres)]
+    A --> P[Power BI dashboard]
 ```
 
 ## Status
@@ -40,7 +42,7 @@ flowchart LR
 | Analytics database with 6 months of synthetic history | Done |
 | SQL views for funnel, conversion, response time and lost deals | Done ([views](sql/README.md)) |
 | Power BI dashboard: funnel, response time and lost deals | Done ([measures](powerbi/README.md)) |
-| Daily sync from Odoo to the analytics database | Planned |
+| Sync from Odoo to the analytics database: incremental, scheduled, logged, with alerts | Done ([design](docs/etl-design.md)) |
 
 ## Dashboard
 
@@ -72,6 +74,8 @@ Needs Docker Desktop (with WSL 2 on Windows) and about 8 GB of free RAM.
 5. Run `python odoo/show_ids.py` and copy the IDs into `n8n/code/build_odoo_lead.js`.
 6. Open n8n at http://localhost:5678, import the three workflows from `n8n/`, add a Header Auth credential, and publish them.
 7. Load the synthetic history: `python analytics/generate_history.py`
+8. Create the run log and the views: apply `analytics/migrations/001_etl_runs.sql`, then the files in `sql/` in number order (commands in [sql/README.md](sql/README.md)).
+9. Set `ODOO_ALERT_CHANNEL_ID` in `.env` to the Odoo Discuss channel for alerts, then restart the sync: `docker compose up -d etl`. Check it with `docker compose logs --tail 5 etl`.
 
 All ports are bound to `127.0.0.1`, so nothing is exposed outside your machine.
 
@@ -83,7 +87,8 @@ All ports are bound to `127.0.0.1`, so nothing is exposed outside your machine.
 | `odoo/` | Python scripts for the Odoo JSON-2 API |
 | `n8n/` | Exported workflows and the Code node script |
 | `llm/` | Classifier, API, Dockerfile and test cases |
-| `analytics/` | Reporting database schema, read-only Power BI role, history generator |
+| `analytics/` | Reporting database schema, migrations, read-only Power BI role, history generator |
+| `etl/` | Odoo-to-analytics sync, its scheduler and Dockerfile |
 | `sql/` | Reporting views, including the two shaped for Power BI |
 | `powerbi/` | Measure definitions and dashboard notes (the `.pbix` itself is not committed) |
 
