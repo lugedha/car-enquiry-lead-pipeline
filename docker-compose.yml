@@ -35,7 +35,7 @@ services:
     restart: unless-stopped
 
   ollama:
-    image: ollama/ollama
+    image: ollama/ollama:0.40.16   # pinned: a rebuild gets the same model server
     ports:
       - "127.0.0.1:11434:11434"
     volumes:
